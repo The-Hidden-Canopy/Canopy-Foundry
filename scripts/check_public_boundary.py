@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 _FORBIDDEN_PATH = (
-    re.compile(r"(^|/)(?:build|bin|runs|data|datasets|artifacts|worker-state|secrets|private-runtime|\.private-runtime|\.private-evidence)(?:/|$)"),
+    re.compile(r"(^|/)(?:build|bin|runs|data|datasets|artifacts|worker-state|secrets|private-runtime|licensed-runtime|licensing-only|\.private-runtime|\.private-evidence)(?:/|$)"),
     re.compile(r"(^|/)configs/(?:local|private)(?:/|$)"),
     re.compile(r"(^|/)(?:\.git|\.pytest_cache|__pycache__)(?:/|$)"),
     re.compile(

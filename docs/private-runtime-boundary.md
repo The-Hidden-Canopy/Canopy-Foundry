@@ -113,3 +113,12 @@ URLs, private observability headers, profiler output, model weights, datasets,
 checkpoints, or credentials into this repository. The public boundary checker
 and ignored local-runtime paths are release gates, not storage for private
 implementation details.
+
+## Licensed product separation
+
+The opaque `private_advanced` worker package contract is not a retail license,
+managed product entitlement, or distribution record. Separately licensed
+runtime products belong to their private delivery surface. They are not
+public Foundry profiles, installers, marketplace packages or download
+artifacts. Never add license tokens, licensing-only package manifests or
+private product implementation to this public repository.

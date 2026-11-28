@@ -34,6 +34,16 @@ class _PrivateEvidenceAdapter:
 
 
 class PrivateBoundaryTests(unittest.TestCase):
+    def test_private_worker_reference_is_not_a_product_license(self):
+        reference = {"package_id": "opaque-runtime-01", "package_sha256": "a" * 64,
+                     "tier": "private_advanced"}
+        self.assertEqual(validate_private_runtime(reference), reference)
+        for value in ({**reference, "tier": "licensing_only"},
+                      {**reference, "license_token": "fixture-not-an-entitlement"},
+                      {**reference, "distribution": "license_only"}):
+            with self.assertRaises(PrivateRuntimeError):
+                validate_private_runtime(value)
+
     def test_evidence_tiered_model_contracts_reject_shared_expert_moe(self) -> None:
         self.assertEqual(
             validate_model_shape("hf_gpt2_native_v1", {"architecture_contract": "hf_gpt2_native_v1"})["tier"],
