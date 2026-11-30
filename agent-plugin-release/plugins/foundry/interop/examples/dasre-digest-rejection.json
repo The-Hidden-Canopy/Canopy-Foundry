@@ -1,0 +1,1 @@
+{"code":"ARTIFACT_DIGEST_MISMATCH","evidence":null,"input_sha256":null,"operation":"evidence.validate","producer":"dasre","receipt_id":"sha256:00faf745406a151bddd838f8bb83577b1bd9876df91edc6dff870ce1845b98b0","schema":"hidden-canopy.plugin-receipt.v1","status":"rejected"}

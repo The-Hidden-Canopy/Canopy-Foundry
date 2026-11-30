@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:canopy-foundry-metadata-preflight:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "contract",
+    "shape"
+  ],
+  "properties": {
+    "schema": {
+      "const": "canopy-foundry-metadata-preflight.v1"
+    },
+    "contract": {
+      "enum": [
+        "hf_gpt2_native_v1",
+        "ida_lattice_native_v1",
+        "generic_moe_native_v1"
+      ]
+    },
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "architecture_contract": {
+          "enum": [
+            "hf_gpt2_native_v1",
+            "ida_lattice_native_v1",
+            "generic_moe_native_v1"
+          ]
+        },
+        "generic_moe_num_experts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "generic_moe_top_k": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "generic_moe_expert_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "generic_moe_shared_expert_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "precision",
+        "optimizer",
+        "attention"
+      ],
+      "properties": {
+        "id": {
+          "enum": [
+            "cuda-local",
+            "opencl-smoke",
+            "cpu-smoke"
+          ]
+        },
+        "precision": {
+          "type": "string"
+        },
+        "optimizer": {
+          "type": "string"
+        },
+        "attention": {
+          "type": "string"
+        }
+      }
+    },
+    "format": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "architecture_contract",
+        "header_format",
+        "weights_file",
+        "weights_dtype",
+        "orientation",
+        "model_file_present",
+        "manifest_file_present"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "base_model",
+            "resume"
+          ]
+        },
+        "architecture_contract": {
+          "type": "string"
+        },
+        "header_format": {
+          "type": "string"
+        },
+        "weights_file": {
+          "const": "model.safetensors"
+        },
+        "weights_dtype": {
+          "const": "BF16"
+        },
+        "orientation": {
+          "const": "native_row_major"
+        },
+        "model_file_present": {
+          "type": "boolean"
+        },
+        "manifest_file_present": {
+          "type": "boolean"
+        },
+        "optimizer_file_present": {
+          "type": "boolean"
+        },
+        "checkpoint_resumable": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

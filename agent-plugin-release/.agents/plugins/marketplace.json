@@ -1,0 +1,20 @@
+{
+  "name": "canopy-foundry-release",
+  "interface": {
+    "displayName": "Canopy Foundry release"
+  },
+  "plugins": [
+    {
+      "name": "canopy-foundry",
+      "source": {
+        "source": "local",
+        "path": "./plugins/foundry"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

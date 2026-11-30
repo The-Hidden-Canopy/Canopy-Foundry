@@ -1,0 +1,14 @@
+{
+  "name": "canopy-foundry-release",
+  "owner": {
+    "name": "The Hidden Canopy LLC"
+  },
+  "plugins": [
+    {
+      "name": "canopy-foundry",
+      "source": "./plugins/foundry",
+      "description": "Public model metadata and evidence workflows."
+    }
+  ],
+  "description": "Free public Foundry integration."
+}

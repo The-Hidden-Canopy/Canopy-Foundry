@@ -1,0 +1,11 @@
+{
+  "name": "canopy-foundry",
+  "version": "0.3.0",
+  "description": "Inspect public Neural Foundry model metadata and share reproducible static evidence with interoperable Hidden Canopy plugins.",
+  "author": {
+    "name": "The Hidden Canopy LLC"
+  },
+  "homepage": "https://github.com/The-Hidden-Canopy/Canopy-Foundry",
+  "repository": "https://github.com/The-Hidden-Canopy/Canopy-Foundry",
+  "license": "Apache-2.0"
+}
