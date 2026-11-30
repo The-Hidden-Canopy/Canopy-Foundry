@@ -25,4 +25,6 @@ Portions derived from The Hidden Canopy LLC's
 Used with permission for this requested presentation candidate.
 
 Copyright (c) 2026 The Hidden Canopy LLC. All rights reserved. This asset is an
-authorized presentation port for the Canopy Foundry source-available product.
+authorized presentation port for Neural Foundry. This separately identified
+visual asset retains its existing permissions; the public Foundry software
+is licensed under Apache-2.0.
