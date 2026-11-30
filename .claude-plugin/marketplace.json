@@ -1,0 +1,69 @@
+{
+  "name": "hidden-canopy",
+  "owner": {
+    "name": "The Hidden Canopy LLC"
+  },
+  "plugins": [
+    {
+      "name": "canopy-foundry",
+      "version": "0.3.0",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/The-Hidden-Canopy/Canopy-Foundry.git",
+        "path": "agent-plugin-release/plugins/foundry",
+        "sha": "20758952c24eb4ce00fb74f0191e43fac21b1ea7"
+      }
+    },
+    {
+      "name": "dasre",
+      "version": "0.3.0",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/The-Hidden-Canopy/Digital-Agnostic-System-Reconciliation-Engine.git",
+        "path": "agent-plugin-release/plugins/dasre",
+        "sha": "b25d70651d6d347a7efbab383b73b7183fcff1ea"
+      }
+    },
+    {
+      "name": "elucidary",
+      "version": "0.3.0",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/The-Hidden-Canopy/Elucidary.git",
+        "path": "agent-plugin-release/plugins/elucidary",
+        "sha": "c194cc23221738f6bfd94befad8bb667287e4489"
+      }
+    },
+    {
+      "name": "cartographer-assets",
+      "version": "0.3.0",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/The-Hidden-Canopy/Cartographer.git",
+        "path": "agent-plugin-release/plugins/cartographer",
+        "sha": "fc20a1afd1d4646e5687f36d9e21010b4a12b2af"
+      }
+    },
+    {
+      "name": "vanta-public-core",
+      "version": "0.3.0",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/The-Hidden-Canopy/VANTA-Public-Core.git",
+        "path": "agent-plugin-release/plugins/vanta-public-core",
+        "sha": "9beab6b016d2ef2be81bdfda838bafaf65363d51"
+      }
+    },
+    {
+      "name": "vanta-public-core-mcp",
+      "version": "0.3.1",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/The-Hidden-Canopy/VANTA-Public-Core.git",
+        "path": "agent-plugin-release/plugins/vanta-public-core-mcp",
+        "sha": "9beab6b016d2ef2be81bdfda838bafaf65363d51"
+      }
+    }
+  ],
+  "description": "Free public engineering adapters from The Hidden Canopy LLC: model metadata, evidence, source comprehension, 3D assets and VANTA Public Core."
+}
