@@ -1,4 +1,7 @@
 #include "canopy_foundry/shell/update_pill.hpp"
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <cassert>
 #include <chrono>
 #include <optional>

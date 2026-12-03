@@ -40,7 +40,7 @@ credentials, local filesystem paths, raw logs, or private historical paths.
 The published snapshot passed the public-boundary and reachable-history release
 checks. A current checkout must rerun those checks after local changes.
 
-This is a source-available release, not a claim of universal hardware or
+The historical published snapshot is not a claim of universal hardware or
 production parity. Native CMake, CUDA, OpenCL, and hardware-specific
 performance validation remain dependent on the operator's environment.
 
@@ -56,11 +56,18 @@ identifiers, not a second public product.
 
 ## License and Use
 
-Neural Foundry is a public source-available repository under the [Hidden
-Canopy Source-Available License v1.0](LICENSE). Personal, noncommercial
-research and educational use are permitted. Commercial use, production
-deployment, commercial incorporation, and paid model training require a
-separate commercial license from The Hidden Canopy LLC.
+The public Neural Foundry software in this repository is licensed under the
+[Apache License, Version 2.0](LICENSE). Commercial use, production deployment,
+modification, redistribution, and paid model training using this public software
+are permitted under the terms of Apache-2.0, without a separate commercial
+license for the public runtime.
+
+This license does not extend to the separately licensed proprietary IDA-TRAIN-V2
+trainer, private advanced runtimes, kernels, Hub control-plane services, or
+other products outside this repository. External models, datasets, dependencies,
+and separately identified presentation assets retain their own licenses or
+permissions. See [presentation asset notices](frontend/assets/README.md).
+The Apache-2.0 license does not grant trademark rights.
 
 ## What Neural Foundry Does
 
@@ -373,3 +380,7 @@ datasets, checkpoints, credentials, and other sensitive training assets remain
 local while the Hidden Canopy Hub provides a narrow coordination boundary for
 approved workloads. Public runtime code remains in the repository as the
 capability being shared.
+
+## Download availability
+
+Official Hidden Canopy catalog: [Current download availability](https://thehiddencanopy.com/downloads.html#canopy-foundry). Source/build instructions above remain the reference for this repository.

@@ -304,7 +304,8 @@ class PublicBoundaryTests(unittest.TestCase):
         self.assertTrue(any("private/generated path is publishable" in item for item in findings))
 
     def test_boundary_rejects_tracked_private_runtime_paths(self) -> None:
-        for relative in ("private-runtime/package.bundle", ".private-runtime/package.bundle"):
+        for relative in ("private-runtime/package.bundle", ".private-runtime/package.bundle",
+                         "licensed-runtime/package.bundle", "licensing-only/product.json"):
             with self.subTest(relative=relative), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 (root / "configs" / "public").mkdir(parents=True)
