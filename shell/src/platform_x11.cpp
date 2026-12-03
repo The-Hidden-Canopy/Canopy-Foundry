@@ -49,6 +49,21 @@ void open_guide_document(ShellState& state, GuideDocument document) {
     state.status = "Opening local guide in the default application.";
 }
 
+bool update_visible(const ShellState& state, int width) {
+    return width >= 530 && update_pill_visible(state.installed_release, state.verified_release);
+}
+
+void open_download_page(ShellState& state) {
+    std::string url(kFoundryDownloadRoute);
+    char program[] = "xdg-open";
+    char* args[] = {program, url.data(), nullptr};
+    pid_t child = 0;
+    const int error = posix_spawnp(&child, program, nullptr, nullptr, args, environ);
+    if (error != 0) { state.status = "Could not open the downloads page."; return; }
+    std::thread([child] { int status = 0; (void)waitpid(child, &status, 0); }).detach();
+    state.status = "Opening the Foundry downloads page.";
+}
+
 unsigned long color(Display* display, const char* name) {
     const auto found = named_colors.find(name);
     if (found != named_colors.end()) return found->second;
@@ -353,6 +368,11 @@ void render(Display* display, Window window, GC gc, ShellState& state, int width
     fill(display, window, gc, 24, 24, 9, 18, teal);
     fill(display, window, gc, 37, 20, 9, 22, teal);
     fill(display, window, gc, 50, 16, 9, 26, teal);
+    if (update_visible(state, width)) {
+        panel(display, window, gc, width - 306, 16, width - 160, 48,
+              color(display, "#1c3633"), teal);
+        text(display, window, gc, "Update available", width - 296, 35, teal);
+    }
     fill(display, window, gc, width - 144, 29, 7, 7, teal);
     text(display, window, gc, "LOCAL ONLY", width - 128, 35, muted);
     text(display, window, gc, "NATIVE", width - 65, 35, body);
@@ -700,6 +720,7 @@ int run_native_shell(ShellState& state) {
     int buffer_height = 0;
     Pixmap buffer = None;
     bool needs_redraw = true;
+    bool update_pill_painted = false;
     using Clock = std::chrono::steady_clock;
     auto next_tick = Clock::now() + std::chrono::milliseconds(100);
     while (running) {
@@ -712,6 +733,12 @@ int run_native_shell(ShellState& state) {
                 width = event.xconfigure.width;
                 height = event.xconfigure.height;
             } else if (event.type == ButtonRelease) {
+                if (event.xbutton.button == Button1 && update_pill_painted && update_visible(state, width) &&
+                    event.xbutton.x >= width - 306 && event.xbutton.x < width - 160 &&
+                    event.xbutton.y >= 16 && event.xbutton.y < 48) {
+                    open_download_page(state);
+                    continue;
+                }
                 if (state.guide_visible) {
                     const int left = kLeftWidth + 45;
                     if (event.xbutton.y >= 510 && event.xbutton.y < 548 && event.xbutton.x >= left && event.xbutton.x < left + 145)
@@ -819,6 +846,7 @@ int run_native_shell(ShellState& state) {
             const auto previous_simulation = state.simulation.tick;
             advance_simulation(state.simulation);
             if (poll_next_hub_job(state)) needs_redraw = true;
+            if (update_pill_painted != update_visible(state, width)) needs_redraw = true;
             const bool show_simulation = !state.guide_visible && state.view == View::Simulation;
             const bool show_companion = state.companion_visible &&
                 (state.guide_visible || state.view == View::Overview || show_simulation);
@@ -843,6 +871,7 @@ int run_native_shell(ShellState& state) {
                 render(display, window, gc, state, width, height);
             }
             XFlush(display);
+            update_pill_painted = update_visible(state, width);
             needs_redraw = false;
         }
 

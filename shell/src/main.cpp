@@ -66,6 +66,15 @@ std::filesystem::path default_frontend_root() {
 
 int run_command(const std::vector<std::string>& arguments) {
     ShellState state;
+#if defined(CANOPY_FOUNDRY_APP_VERSION)
+#if defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__))
+    state.installed_release = {"canopy-foundry", "windows-x64", "stable", CANOPY_FOUNDRY_APP_VERSION};
+#elif defined(__linux__) && defined(__x86_64__)
+    state.installed_release = {"canopy-foundry", "linux-x64", "stable", CANOPY_FOUNDRY_APP_VERSION};
+#endif
+#endif
+    // No verified release status transport exists in this standalone shell.
+    // In particular, neither --document nor any loaded JSON can populate it.
     state.guide_state_directory = canopy_foundry::shell::default_guide_state_directory();
     state.guide_visible = !canopy_foundry::shell::guide_seen(state.guide_state_directory);
     state.frontend_root = default_frontend_root();

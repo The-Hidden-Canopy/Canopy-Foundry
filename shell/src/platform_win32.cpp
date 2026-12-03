@@ -21,6 +21,7 @@ constexpr int kRightWidth = 316;
 constexpr UINT_PTR kAnimationTimer = 1;
 
 ShellState* g_state = nullptr;
+bool g_update_pill_painted = false;
 
 std::wstring wide(const std::string& value) {
     if (value.empty()) return {};
@@ -231,6 +232,10 @@ void button(HDC dc, const std::string& label, int left, int top, int width, bool
               active ? color(231, 237, 243) : color(185, 197, 209), true);
 }
 
+bool update_visible(int width) {
+    return width >= 530 && update_pill_visible(g_state->installed_release, g_state->verified_release);
+}
+
 void draw_header(HDC dc, int width) {
     fill(dc, RECT{0, 0, width, kTopHeight}, color(10, 14, 20));
     line(dc, 0, kTopHeight - 1, width, kTopHeight - 1, color(30, 42, 56));
@@ -241,6 +246,13 @@ void draw_header(HDC dc, int width) {
     fill(dc, RECT{43, 22, 48, 42}, color(85, 213, 197));
     draw_text(dc, "CANOPY FOUNDRY", 61, 17, 260, 18, 12, color(231, 237, 243), true);
     draw_text(dc, "NATIVE LOCAL SHELL", 61, 36, 260, 14, 8, color(116, 130, 148));
+    g_update_pill_painted = update_visible(width);
+    if (g_update_pill_painted) {
+        const RECT pill{width - 306, 16, width - 160, 48};
+        fill(dc, pill, color(28, 54, 51));
+        outline(dc, pill, color(85, 213, 197), 14);
+        draw_text(dc, "Update available", pill.left + 12, 25, 126, 16, 9, color(85, 213, 197), true);
+    }
     fill(dc, RECT{width - 144, 30, width - 137, 37}, color(55, 110, 185));
     draw_text(dc, "LOCAL ONLY", width - 128, 27, 77, 16, 9, color(116, 130, 148), true);
     line(dc, width - 44, 27, width - 44, 41, color(43, 58, 77));
@@ -743,6 +755,16 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM w_param, LPARAM l
         case WM_LBUTTONUP: {
             const int x = static_cast<short>(LOWORD(l_param));
             const int y = static_cast<short>(HIWORD(l_param));
+            RECT header_client{};
+            GetClientRect(window, &header_client);
+            if (g_update_pill_painted && update_visible(header_client.right) &&
+                x >= header_client.right - 306 && x < header_client.right - 160 && y >= 16 && y < 48) {
+                const auto result = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open",
+                    wide(std::string(kFoundryDownloadRoute)).c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+                g_state->status = result > 32 ? "Opening the Foundry downloads page." : "Could not open the downloads page.";
+                InvalidateRect(window, nullptr, FALSE);
+                return 0;
+            }
             const int center_left = kLeftWidth + 45;
             if (g_state->guide_visible) {
                 if (y >= 510 && y < 548 && x >= center_left && x < center_left + 145) open_guide_document(GuideDocument::Starter);
@@ -856,7 +878,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM w_param, LPARAM l
                 open_document(window);
                 return 0;
             } else if (w_param == VK_ESCAPE) {
-                DestroyWindow(window);
+                SendMessageW(window, WM_CLOSE, 0, 0);
                 return 0;
             }
             InvalidateRect(window, nullptr, FALSE);
@@ -878,6 +900,10 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM w_param, LPARAM l
                     sprite_visual_changes(g_state->ida_sprite, previous_animation, g_state->animation_tick);
                 RECT client{};
                 GetClientRect(window, &client);
+                if (g_update_pill_painted != update_visible(client.right)) {
+                    const RECT header{0, 0, client.right, kTopHeight};
+                    InvalidateRect(window, &header, FALSE);
+                }
                 if (show_simulation && previous_simulation != g_state->simulation.tick) {
                     const RECT center{kLeftWidth, kTopHeight, client.right - kRightWidth, client.bottom};
                     InvalidateRect(window, &center, FALSE);
