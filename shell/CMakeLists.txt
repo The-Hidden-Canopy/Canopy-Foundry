@@ -23,6 +23,13 @@ add_executable(foundry_shell
   src/main.cpp
 )
 target_compile_features(foundry_shell PRIVATE cxx_std_20)
+# Set only by the release packaging job when its installed version is known.
+# Source/dev builds leave this unset and never display an update pill.
+set(CANOPY_FOUNDRY_APP_VERSION "" CACHE STRING "Approved installed app package version")
+if(CANOPY_FOUNDRY_APP_VERSION AND NOT CANOPY_FOUNDRY_APP_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+(\\.[0-9]+)?$")
+  message(FATAL_ERROR "CANOPY_FOUNDRY_APP_VERSION must be a numeric package version")
+endif()
+target_compile_definitions(foundry_shell PRIVATE CANOPY_FOUNDRY_APP_VERSION="${CANOPY_FOUNDRY_APP_VERSION}")
 target_link_libraries(foundry_shell PRIVATE foundry_shell_core)
 target_include_directories(foundry_shell PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
@@ -136,6 +143,11 @@ add_executable(foundry_shell_mode_test ../tests/shell_mode_test.cpp)
 target_compile_features(foundry_shell_mode_test PRIVATE cxx_std_20)
 target_include_directories(foundry_shell_mode_test PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME foundry_shell_mode COMMAND foundry_shell_mode_test)
+
+add_executable(foundry_update_pill_test ../tests/update_pill_test.cpp)
+target_compile_features(foundry_update_pill_test PRIVATE cxx_std_20)
+target_include_directories(foundry_update_pill_test PRIVATE ${CMAKE_SOURCE_DIR}/include)
+add_test(NAME foundry_update_pill COMMAND foundry_update_pill_test)
 
 install(TARGETS foundry_shell RUNTIME DESTINATION bin)
 install(FILES ${CMAKE_SOURCE_DIR}/STARTER_GUIDE.md ${CMAKE_SOURCE_DIR}/README.md

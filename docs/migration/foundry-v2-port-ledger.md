@@ -1,5 +1,9 @@
 # Canopy Foundry V2 port ledger
 
+For the current bounded checkpoint hardening and outstanding execution
+lessons, see [execution lessons](execution-lessons.md). Those source changes
+have not yet established runtime or hardware acceptance.
+
 This ledger records bounded execution mechanisms adapted from a private donor
 system into the standalone Foundry execution core. The donor remains a
 read-only proving ground for this migration; Foundry does not import, link, or

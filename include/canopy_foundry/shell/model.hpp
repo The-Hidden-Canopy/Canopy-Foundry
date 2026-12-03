@@ -2,6 +2,7 @@
 
 #include "canopy_foundry/shell/sprite.hpp"
 #include "canopy_foundry/shell/simulation.hpp"
+#include "canopy_foundry/shell/update_pill.hpp"
 
 #include <filesystem>
 #include <functional>
@@ -59,6 +60,11 @@ struct PlanSummary {
 };
 
 struct ShellState {
+    // The standalone shell has no publisher-verified release admission source yet.
+    // A trusted host may supply this status in process; documents and CLI input
+    // cannot set it or the installed build identity.
+    std::optional<VerifiedReleaseStatus> verified_release;
+    InstalledReleaseIdentity installed_release{"canopy-foundry", "", "", ""};
     View view{View::Overview};
     WorkspaceMode mode{WorkspaceMode::Ida};
     View ida_view{View::Overview};

@@ -1,4 +1,5 @@
 #include "canopy_foundry/execution/service.hpp"
+#include "canopy_foundry/checkpoint/json_header.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -53,7 +54,7 @@ bool has_bounded_header(const std::filesystem::path& path) {
     if (in.peek() != '{') return false;
     HeaderStreambuf buffer(in, header_size);
     std::istream header(&buffer);
-    return nlohmann::json::accept(header) && buffer.complete();
+    return checkpoint::unique_header_json(header) && buffer.complete();
 }
 }
 CheckpointInspection inspect_checkpoint(const std::filesystem::path& directory) {
@@ -64,7 +65,7 @@ CheckpointInspection inspect_checkpoint(const std::filesystem::path& directory) 
     try {
         if (!has_bounded_header(directory / "model.safetensors") ||
             !has_bounded_header(directory / "optimizer_state.safetensors"))
-            return {false, "Checkpoint pair missing, truncated, or has malformed JSON headers."};
+            return {false, "Checkpoint pair missing, truncated, or has malformed, ambiguous or over-limit JSON headers."};
     } catch (const std::exception&) {
         return {false, "Checkpoint pair or headers could not be inspected."};
     }

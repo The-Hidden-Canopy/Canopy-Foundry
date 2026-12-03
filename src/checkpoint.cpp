@@ -1,4 +1,5 @@
 #include "ida_native/checkpoint.hpp"
+#include "canopy_foundry/checkpoint/json_header.hpp"
 
 #include <cctype>
 #include <chrono>
@@ -946,6 +947,10 @@ bool load_lattice_weights_safetensors(
         error = "truncated safetensors header in " + file.string();
         return false;
     }
+    if (!canopy_foundry::checkpoint::unique_header_json(header_str)) {
+        error = "malformed, ambiguous or over-limit safetensors header in " + file.string();
+        return false;
+    }
     nlohmann::json header = nlohmann::json::parse(header_str, nullptr, false);
     if (header.is_discarded()) {
         error = "unparseable safetensors header in " + file.string();
@@ -961,6 +966,9 @@ bool load_lattice_weights_safetensors(
     }
 
     const std::size_t data_base = sizeof(header_len) + header_len;
+    std::error_code size_error;
+    const auto file_bytes = std::filesystem::file_size(file, size_error);
+    if (size_error) { error = "cannot determine safetensors file size"; return false; }
     const auto tensors = enumerate_lattice_tensors(w);
     std::vector<char> staging;
     for (const auto& t : tensors) {
@@ -998,7 +1006,7 @@ bool load_lattice_weights_safetensors(
         }
         const auto offsets = entry.value("data_offsets", std::vector<std::uint64_t>{});
         const std::size_t bytes = t.numel * sizeof(__nv_bfloat16);
-        if (offsets.size() != 2 || offsets[1] - offsets[0] != bytes) {
+        if (!canopy_foundry::checkpoint::valid_tensor_span(offsets, bytes, data_base, file_bytes)) {
             error = "bad data_offsets for " + t.name;
             return false;
         }
@@ -1144,11 +1152,20 @@ bool load_lattice_opt_safetensors(
         error = "truncated optimizer-state safetensors header in " + file.string();
         return false;
     }
+    if (!canopy_foundry::checkpoint::unique_header_json(header_str)) {
+        error = "malformed, ambiguous or over-limit optimizer-state safetensors header in " + file.string();
+        return false;
+    }
     nlohmann::json header = nlohmann::json::parse(header_str, nullptr, false);
     if (header.is_discarded()) {
         error = "unparseable optimizer-state safetensors header in " + file.string();
         return false;
     }
+    // Do not expose a new optimizer clock or data cursor before every tensor
+    // has passed validation and its copy has completed. Device tensor copies
+    // themselves are not transactional; callers must discard a failed load.
+    int loaded_adam_step = opt.adam_step;
+    ResumeState loaded_resume_state = resume_state;
     if (header.contains("__metadata__")) {
         const auto& meta = header["__metadata__"];
         const bool file_bf16 = meta.value("optimizer_state_bf16", false);
@@ -1161,14 +1178,17 @@ bool load_lattice_opt_safetensors(
                     "re-genesis event, not a resumable transition)";
             return false;
         }
-        opt.adam_step = meta.value("adam_step", 0);
-        resume_state.cumulative_opt_steps = meta.value("cumulative_opt_steps", 0);
-        resume_state.cumulative_micro_steps = meta.value("cumulative_micro_steps", 0);
-        resume_state.dataset_cursor = static_cast<std::size_t>(
+        loaded_adam_step = meta.value("adam_step", 0);
+        loaded_resume_state.cumulative_opt_steps = meta.value("cumulative_opt_steps", 0);
+        loaded_resume_state.cumulative_micro_steps = meta.value("cumulative_micro_steps", 0);
+        loaded_resume_state.dataset_cursor = static_cast<std::size_t>(
             meta.value("dataset_cursor", static_cast<std::uint64_t>(0)));
     }
 
     const std::size_t data_base = sizeof(header_len) + header_len;
+    std::error_code size_error;
+    const auto file_bytes = std::filesystem::file_size(file, size_error);
+    if (size_error) { error = "cannot determine optimizer-state file size"; return false; }
     const auto tensors = enumerate_lattice_opt_tensors(w, opt);
     std::vector<char> staging;
     for (const auto& t : tensors) {
@@ -1196,7 +1216,7 @@ bool load_lattice_opt_safetensors(
         const std::size_t elem_size = t.is_bf16 ? sizeof(__nv_bfloat16) : sizeof(float);
         const std::size_t bytes = t.numel * elem_size;
         const auto offsets = entry.value("data_offsets", std::vector<std::uint64_t>{});
-        if (offsets.size() != 2 || offsets[1] - offsets[0] != bytes) {
+        if (!canopy_foundry::checkpoint::valid_tensor_span(offsets, bytes, data_base, file_bytes)) {
             error = "bad data_offsets for optimizer tensor " + t.name;
             return false;
         }
@@ -1217,6 +1237,8 @@ bool load_lattice_opt_safetensors(
             return false;
         }
     }
+    opt.adam_step = loaded_adam_step;
+    resume_state = loaded_resume_state;
     return true;
 }
 
@@ -1364,6 +1386,10 @@ PssPredStateLoad load_pss_pred_state_safetensors(
         detail = "truncated safetensors header in " + init_path.string();
         return PssPredStateLoad::kReset;
     }
+    if (!canopy_foundry::checkpoint::unique_header_json(header_str)) {
+        detail = "malformed, ambiguous or over-limit safetensors header in " + init_path.string();
+        return PssPredStateLoad::kReset;
+    }
     nlohmann::json header = nlohmann::json::parse(header_str, nullptr, false);
     if (header.is_discarded() || !header.contains("__metadata__")) {
         detail = "unparseable safetensors header in " + init_path.string();
@@ -1406,6 +1432,9 @@ PssPredStateLoad load_pss_pred_state_safetensors(
     const std::size_t bytes_each =
         static_cast<std::size_t>(H) * static_cast<std::size_t>(R) * sizeof(__nv_bfloat16);
     const std::size_t data_base = sizeof(header_len) + header_len;
+    std::error_code size_error;
+    const auto file_bytes = std::filesystem::file_size(init_path, size_error);
+    if (size_error) { detail = "cannot determine predictor state file size"; return PssPredStateLoad::kReset; }
 
     struct Slot { const char* name; std::vector<std::int64_t> shape; __nv_bfloat16* dst; };
     const Slot slots[2] = {
@@ -1428,7 +1457,7 @@ PssPredStateLoad load_pss_pred_state_safetensors(
             return PssPredStateLoad::kReset;
         }
         const auto offsets = entry.value("data_offsets", std::vector<std::uint64_t>{});
-        if (offsets.size() != 2 || offsets[1] - offsets[0] != bytes_each) {
+        if (!canopy_foundry::checkpoint::valid_tensor_span(offsets, bytes_each, data_base, file_bytes)) {
             detail = std::string("bad data_offsets for ") + s.name;
             return PssPredStateLoad::kReset;
         }
