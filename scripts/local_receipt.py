@@ -227,6 +227,7 @@ def _validate_receipt_reference(value: Any) -> dict[str, Any]:
         raise LocalReceiptError("execution receipt reference fields are invalid")
     if value["schema_version"] != EXECUTION_RECEIPT_REF_SCHEMA_VERSION:
         raise LocalReceiptError("execution receipt reference schema is invalid")
+    _hash(value["manifest_sha256"], "receipt reference manifest_sha256")
     if value["status"] not in {"succeeded", "failed", "cancelled"}:
         raise LocalReceiptError("receipt reference status is invalid")
     if not isinstance(value["metrics_available"], bool):
@@ -412,11 +413,15 @@ class LocalRunReceiptStore:
         except ValueError as exc:
             raise LocalReceiptError("private execution evidence is invalid") from exc
         evidence_sha256 = canonical_fingerprint(evidence)
-        evidence_ref = f"evidence-{evidence_sha256[:32]}"
+        manifest_sha256 = canonical_fingerprint(manifest)
+        binding_sha256 = canonical_fingerprint({
+            "run_id": run_id, "manifest_sha256": manifest_sha256, "evidence_sha256": evidence_sha256,
+        })
+        evidence_ref = f"evidence-{binding_sha256[:32]}"
         metadata = {
             "schema_version": PRIVATE_EVIDENCE_SCHEMA_VERSION,
             "run_id": run_id,
-            "manifest_sha256": canonical_fingerprint(manifest),
+            "manifest_sha256": manifest_sha256,
             "evidence_ref": evidence_ref,
             "evidence_sha256": evidence_sha256,
             "native_evidence_sha256": evidence_sha256,
@@ -431,8 +436,8 @@ class LocalRunReceiptStore:
                 existing = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, UnicodeError, json.JSONDecodeError) as exc:
                 raise LocalReceiptError("private evidence is invalid") from exc
-            if not isinstance(existing, dict) or existing.get("evidence_sha256") != evidence_sha256:
-                raise LocalReceiptError("private evidence reference conflicts")
+            self._validate_private_evidence(existing, run_id, manifest_sha256, evidence_ref,
+                                            evidence_sha256, evidence_sha256)
             return {
                 "evidence_ref": evidence_ref,
                 "evidence_sha256": evidence_sha256,
@@ -465,6 +470,26 @@ class LocalRunReceiptStore:
             "evidence_sha256": evidence_sha256,
             "native_evidence_sha256": evidence_sha256,
         }
+
+    @staticmethod
+    def _validate_private_evidence(record: Any, run_id: str, manifest_sha256: str,
+                                   evidence_ref: str, evidence_sha256: str,
+                                   native_evidence_sha256: str | None) -> None:
+        fields = {"schema_version", "run_id", "manifest_sha256", "evidence_ref",
+                  "evidence_sha256", "native_evidence_sha256", "native_execution"}
+        if not isinstance(record, dict) or set(record) != fields:
+            raise LocalReceiptError("private evidence record is invalid")
+        binding = canonical_fingerprint({"run_id": run_id, "manifest_sha256": manifest_sha256,
+                                         "evidence_sha256": evidence_sha256})
+        valid_refs = {f"evidence-{binding[:32]}", f"evidence-{evidence_sha256[:32]}"}
+        if (record["schema_version"] != PRIVATE_EVIDENCE_SCHEMA_VERSION
+                or record["run_id"] != run_id or record["manifest_sha256"] != manifest_sha256
+                or evidence_ref not in valid_refs or record["evidence_ref"] != evidence_ref
+                or record["evidence_sha256"] != evidence_sha256
+                or record["native_evidence_sha256"] != evidence_sha256
+                or (native_evidence_sha256 is not None and native_evidence_sha256 != evidence_sha256)
+                or canonical_fingerprint(record["native_execution"]) != evidence_sha256):
+            raise LocalReceiptError("private evidence fingerprint or run binding does not match")
 
     def complete(
         self,
@@ -505,8 +530,8 @@ class LocalRunReceiptStore:
                 evidence_record = json.loads(evidence_path.read_text(encoding="utf-8"))
             except (OSError, UnicodeError, json.JSONDecodeError) as exc:
                 raise LocalReceiptError("private evidence is unavailable") from exc
-            if not isinstance(evidence_record, dict) or evidence_record.get("evidence_sha256") != evidence_sha256:
-                raise LocalReceiptError("private evidence fingerprint does not match receipt")
+            self._validate_private_evidence(evidence_record, run_id, fingerprint, evidence_ref,
+                                            evidence_sha256, native_evidence_sha256)
         updated = {
             **existing,
             "schema_version": RECEIPT_SCHEMA_VERSION,

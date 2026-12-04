@@ -10,6 +10,7 @@ machine.
 from __future__ import annotations
 
 import argparse
+import copy
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -52,6 +53,7 @@ try:
         LocalReceiptError,
         LocalRunReceiptStore,
         canonical_fingerprint,
+        _validate_receipt_reference,
     )
     from scripts.hardware_identity import probe_hardware, supported_probe_name
     from scripts.local_binding import (
@@ -83,6 +85,7 @@ except ModuleNotFoundError:
         LocalReceiptError,
         LocalRunReceiptStore,
         canonical_fingerprint,
+        _validate_receipt_reference,
     )
     from hardware_identity import probe_hardware, supported_probe_name
     from local_binding import BindingError, file_sha256, load_capability_catalog, load_local_binding, path_sha256
@@ -650,14 +653,14 @@ def manifest_private_adapter_local_request(
 
     try:
         result = adapter.prepare_local_execution(
-            job,
+            copy.deepcopy(job),
             config,
-            manifest=manifest,
-            mapping=mapping,
-            resource_mapping=resource_mapping,
-            execution=execution,
-            request=request,
-            policy=policy,
+            manifest=copy.deepcopy(manifest),
+            mapping=copy.deepcopy(mapping),
+            resource_mapping=copy.deepcopy(resource_mapping),
+            execution=copy.deepcopy(execution),
+            request=copy.deepcopy(request),
+            policy=copy.deepcopy(policy),
             model_contract_id=model_contract_id,
             helpers={
                 "verified_local_binding": verified_local_binding,
@@ -679,6 +682,27 @@ def manifest_private_adapter_local_request(
         resolved.get("private_execution"), dict
     ):
         raise WorkerError("private adapter local binding omitted its private execution descriptor")
+    # The adapter is deployment-owned, but it cannot be the sole verifier of
+    # the manifest pins it returns to the worker.
+    _catalog, binding = verified_local_binding(config)
+    reference = validate_optional_private_runtime(policy.get("private_runtime"), "private runtime")
+    package = resolve_private_runtime(reference, binding, config, execution)
+    profile_binding = binding.get("private_adapter_profiles", {}).get(mapping["local_profile_id"])
+    if not isinstance(profile_binding, dict):
+        raise WorkerError("private adapter binary is not locally approved")
+    binary = bound_asset(config.binary_root, {
+        "ref": profile_binding.get("binary_ref"), "sha256": profile_binding.get("binary_sha256"),
+    }, "private adapter binary")
+    if (not binary.is_file() or (config.binary is not None and config.binary != binary)
+            or binary.name.lower().removesuffix(".exe") != execution["binary_name"].lower().removesuffix(".exe")
+            or binary_sha256(binary) != execution["binary_sha256"]):
+        raise WorkerError("private adapter binary attestation failed")
+    if (resolved.get("execution") != execution or resolved.get("policy") != policy
+            or resolved.get("binding") != binding or resolved.get("private_runtime") != reference
+            or resolved.get("private_runtime_package") != package
+            or resolved.get("private_adapter_binary") != binary
+            or resolved.get("device") != resource_mapping["device"]):
+        raise WorkerError("private adapter binding does not match approved deployment")
     return local_request, source_manifest_path, dataset_path, resolved
 
 
@@ -1423,15 +1447,41 @@ class HubClient:
     ) -> None:
         if not RUN_ID_RE.fullmatch(str(run_id)):
             raise WorkerError("run_id is invalid")
+        if status not in {"running", "succeeded", "failed", "cancelled"} or type(metrics_available) is not bool:
+            raise WorkerError("worker update status is invalid")
+        if operation_id is not None and (not isinstance(operation_id, str)
+                or not re.fullmatch(r"nfu-[A-Za-z0-9-]{1,128}", operation_id)):
+            raise WorkerError("worker operation id is invalid")
+        projected_event = public_event(event) if event is not None else None
+        if leaderboard_attestation is not None:
+            if (not isinstance(leaderboard_attestation, dict)
+                    or set(leaderboard_attestation) not in (
+                        {"vendor", "model", "fingerprint"},
+                        {"vendor", "model", "fingerprint", "signature"},
+                    )
+                    or not isinstance(leaderboard_attestation.get("vendor"), str)
+                    or leaderboard_attestation["vendor"] not in {"nvidia", "amd"}
+                    or not isinstance(leaderboard_attestation.get("model"), str)
+                    or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._()+-]{0,127}", leaderboard_attestation["model"])
+                    or not all(isinstance(leaderboard_attestation.get(key), str)
+                               and re.fullmatch(r"[0-9a-f]{64}", leaderboard_attestation[key])
+                               for key in ({"fingerprint", "signature"} & set(leaderboard_attestation)))):
+                raise WorkerError("leaderboard attestation is invalid")
+            leaderboard_attestation = dict(leaderboard_attestation)
+        if execution_receipt is not None:
+            try:
+                execution_receipt = _validate_receipt_reference(execution_receipt)
+            except LocalReceiptError as exc:
+                raise WorkerError("execution receipt reference is invalid") from exc
         body: dict[str, Any] = {
             "operation_id": operation_id or stable_operation_id(
-                run_id, status, event, metrics_available, leaderboard_attestation, execution_receipt
+                run_id, status, projected_event, metrics_available, leaderboard_attestation, execution_receipt
             ),
             "status": status,
             "metrics_available": metrics_available,
         }
-        if event is not None:
-            body["event"] = public_event(event)
+        if projected_event is not None:
+            body["event"] = projected_event
         if leaderboard_attestation is not None:
             body["leaderboard_attestation"] = dict(leaderboard_attestation)
         if execution_receipt is not None:
@@ -1891,7 +1941,8 @@ def optional_leaderboard_attestation(job: dict[str, Any], config: WorkerConfig) 
             tools=resolved.get("hardware_probe_tools"),
             **({"hip_device": True} if backend == "hip" else {}),
         )
-        if attestation is None:
+        if (attestation is None or not isinstance(attestation.get("model"), str)
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._()+-]{0,127}", attestation["model"])):
             return None
         signing_key = config.leaderboard_attestation_key
         run_id = job.get("run_id")

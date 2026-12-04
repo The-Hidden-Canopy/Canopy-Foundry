@@ -88,5 +88,18 @@ python scripts/check_public_boundary.py --history
 ```
 
 History mode rejects private/generated source paths reachable from local Git
-refs. A clean working tree alone is not evidence that old public commits are
-safe to expose.
+refs and scans inspectable text blobs for selected sensitive patterns. A Git
+read failure, binary or non-UTF-8 blob, or blob larger than 8 MiB prevents a
+pass; those cases need separate review and a release process capable of
+covering them. Pattern scans cannot prove that arbitrary content is safe. A
+clean working tree alone is not evidence that old public commits are safe to
+expose. Nested Git metadata files, directories, and indexed Git links also
+block the working-tree check.
+
+The historical Foundry 0.3.1 OpenAI submission archive is admitted only at
+`plugin-candidates/foundry-0.3.1-openai-submission.zip` with SHA-256
+`39248edd356484e9a74a5b9a311b4bceeb3dbc53cdf485989dfbf70250767081`.
+The admission checks every text member using the existing content rules,
+enforces bounded archive size and member count, rejects duplicate or unsafe
+member paths, and permits the fixed listing PNG. A changed digest or unknown
+archive remains rejected by history inspection. This is not a broad ZIP exception.

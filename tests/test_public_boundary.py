@@ -6,15 +6,73 @@ import subprocess
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from check_public_boundary import check_boundary  # noqa: E402
+from check_public_boundary import (  # noqa: E402
+    BoundaryScanError, _git_history_blobs, _gitlinks, _nested_git_metadata, check_boundary,
+)
 
 
 class PublicBoundaryTests(unittest.TestCase):
+    def test_exact_submission_archive_admission(self) -> None:
+        import hashlib
+        import io
+        import zipfile
+        from check_public_boundary import _approved_archive_findings
+        path = "plugin-candidates/fixture.zip"
+        target = io.BytesIO()
+        with zipfile.ZipFile(target, "w") as archive:
+            for index in range(30):
+                archive.writestr(f"docs/item-{index}.md", "public fixture")
+        blob = target.getvalue()
+        with patch("check_public_boundary._APPROVED_SUBMISSION_ARCHIVES",
+                   {path: hashlib.sha256(blob).hexdigest()}):
+            self.assertEqual(_approved_archive_findings(path, blob), [])
+            self.assertIsNone(_approved_archive_findings(path, blob + b"x"))
+            self.assertIsNone(_approved_archive_findings("other.zip", blob))
+
+    def test_history_scan_fails_closed_for_incomplete_and_binary_content(self) -> None:
+        with patch("check_public_boundary._git_history_paths", side_effect=BoundaryScanError("unavailable")):
+            self.assertTrue(any("history scan incomplete" in item for item in check_boundary(ROOT, include_history=True)))
+        with patch("check_public_boundary._git_history_paths", return_value=[]), \
+                patch("check_public_boundary._git_history_blobs", return_value=[("a" * 40, "opaque.bin", b"\x00")]):
+            self.assertTrue(any("cannot be inspected as text" in item for item in check_boundary(ROOT, include_history=True)))
+
+    def test_history_blob_errors_and_large_objects_fail_closed(self) -> None:
+        object_id = "a" * 40
+        enumerated = subprocess.CompletedProcess([], 0, f"{object_id} sample.txt\n".encode(), b"")
+        failed = subprocess.CompletedProcess([], 1, b"", b"")
+        oversized = subprocess.CompletedProcess([], 0, f"{object_id} blob 8388609\n".encode(), b"")
+        truncated = subprocess.CompletedProcess([], 0, f"{object_id} blob 10\n".encode(), b"")
+        for results in ([failed], [enumerated, failed], [enumerated, oversized],
+                        [enumerated, truncated, subprocess.CompletedProcess([], 0, b"short", b"")]):
+            with self.subTest(results=results), patch("check_public_boundary.subprocess.run", side_effect=results):
+                with self.assertRaises(BoundaryScanError):
+                    _git_history_blobs(ROOT)
+
+    def test_nested_git_file_is_detected_and_root_file_is_allowed(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / ".git").write_text("gitdir: elsewhere\n")
+            (root / "nested").mkdir()
+            (root / "nested" / ".git").write_text("gitdir: elsewhere\n")
+            self.assertEqual(_nested_git_metadata(root), ["nested/.git"])
+
+    def test_gitlink_is_reported_and_clean_blob_is_inspected(self) -> None:
+        oid = "a" * 40
+        index = subprocess.CompletedProcess([], 0, f"160000 {oid} 0\tnested\0".encode(), b"")
+        with patch("check_public_boundary.subprocess.run", return_value=index):
+            self.assertEqual(_gitlinks(ROOT), ["nested"])
+        calls = [subprocess.CompletedProcess([], 0, f"{oid} file.txt\n".encode(), b""),
+                 subprocess.CompletedProcess([], 0, f"{oid} blob 5\n".encode(), b""),
+                 subprocess.CompletedProcess([], 0, b"clean", b"")]
+        with patch("check_public_boundary.subprocess.run", side_effect=calls):
+            self.assertEqual(_git_history_blobs(ROOT), [(oid, "file.txt", b"clean")])
+
     def test_public_boundary_is_clean(self) -> None:
         self.assertEqual(check_boundary(ROOT), [])
 

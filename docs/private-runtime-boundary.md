@@ -68,8 +68,10 @@ automatically. An operator-configured adapter is a separate execution path:
 
 The adapter returns the generic `private_execution`, `private_execution_kind`,
 and `private_contract` bindings consumed by the worker. If a manifest selects a
-private runtime package, the adapter uses the worker's package verifier and
-retains its binary-bound result; it must not discard that requirement. Private
+private runtime package, the worker independently verifies the package and
+its binary binding against the original manifest and local binding, then checks
+the adapter's resolution against those verified values and the selected device.
+The adapter must retain that binary-bound result. Private
 completion is decided only by the configured adapter's metrics validator,
 never by a public metrics or status-file fallback. HIP completion also checks
 the observed device index against the local device selection.
@@ -105,6 +107,12 @@ run root. Replaying the same run and manifest does not launch a second native
 process; changing the manifest under an existing run ID is rejected. Receipts
 contain only an opaque run ID, a manifest fingerprint, terminal state, and a
 bounded metrics flag.
+
+Detailed private evidence remains local. New evidence references bind the run,
+manifest, and evidence digest; a stored record is rechecked against all three
+and its actual contents when reused or attached to a receipt. Existing
+digest-derived references remain readable only when their record matches the
+same run and manifest and passes the same content verification.
 
 ## What is intentionally not public
 

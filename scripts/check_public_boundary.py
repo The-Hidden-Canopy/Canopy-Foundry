@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import io
+import zipfile
 import json
 import os
 import re
@@ -85,6 +88,10 @@ _LOCAL_CACHE_ROOT = ".local-cache/hf-git"
 _PERSONAL_PROFILE_IDS = {"edge-full", "edge-swift", "ai", "moe"}
 
 
+class BoundaryScanError(RuntimeError):
+    """A scan that cannot establish coverage must not report a pass."""
+
+
 def _git_files(root: Path) -> list[str]:
     result = subprocess.run(
         [
@@ -141,7 +148,7 @@ def _git_history_paths(root: Path) -> list[str]:
         capture_output=True,
     )
     if result.returncode != 0:
-        return []
+        raise BoundaryScanError("cannot enumerate reachable Git paths")
     paths: list[str] = []
     for line in result.stdout.decode("utf-8", errors="replace").splitlines():
         _object_id, separator, path = line.partition(" ")
@@ -151,11 +158,7 @@ def _git_history_paths(root: Path) -> list[str]:
 
 
 def _git_history_blobs(root: Path) -> list[tuple[str, str, bytes]]:
-    """Return reachable text candidates as (object, path, bytes).
-
-    The size/type preflight keeps history mode bounded and avoids loading
-    binary or very large artifacts merely to inspect a public checkout.
-    """
+    """Return reachable blobs; refuse a pass when bounded inspection is impossible."""
     result = subprocess.run(
         [
             "git",
@@ -171,7 +174,7 @@ def _git_history_blobs(root: Path) -> list[tuple[str, str, bytes]]:
         capture_output=True,
     )
     if result.returncode != 0:
-        return []
+        raise BoundaryScanError("cannot enumerate reachable Git objects")
     objects: dict[str, str] = {}
     for line in result.stdout.decode("utf-8", errors="replace").splitlines():
         object_id, separator, path = line.partition(" ")
@@ -187,26 +190,34 @@ def _git_history_blobs(root: Path) -> list[tuple[str, str, bytes]]:
         capture_output=True,
     )
     if batch.returncode != 0:
-        return []
+        raise BoundaryScanError("cannot inspect reachable Git objects")
     candidates: list[tuple[str, str, bytes]] = []
-    for line in batch.stdout.decode("ascii", errors="replace").splitlines():
+    lines = batch.stdout.decode("ascii", errors="replace").splitlines()
+    if len(lines) != len(objects):
+        raise BoundaryScanError("incomplete reachable Git object inspection")
+    seen: set[str] = set()
+    for line in lines:
         parts = line.split()
-        if len(parts) != 3 or parts[1] != "blob":
+        if len(parts) != 3 or parts[0] not in objects or parts[0] in seen:
+            raise BoundaryScanError("invalid reachable Git object inspection")
+        seen.add(parts[0])
+        if parts[1] != "blob":
             continue
         try:
             size = int(parts[2])
         except ValueError:
-            continue
+            raise BoundaryScanError("invalid reachable Git blob size")
         if size > 8 * 1024 * 1024:
-            continue
+            raise BoundaryScanError(f"reachable Git blob exceeds scan limit: {objects[parts[0]]}")
         object_id = parts[0]
         blob = subprocess.run(
             ["git", "-c", "safe.directory=*", "-C", str(root), "cat-file", "blob", object_id],
             check=False,
             capture_output=True,
         )
-        if blob.returncode == 0:
-            candidates.append((object_id, objects.get(object_id, "<unknown>"), blob.stdout))
+        if blob.returncode != 0 or len(blob.stdout) != size:
+            raise BoundaryScanError(f"cannot read complete reachable Git blob: {objects[object_id]}")
+        candidates.append((object_id, objects[object_id], blob.stdout))
     return candidates
 
 
@@ -218,6 +229,43 @@ def _decode_text(data: bytes) -> str | None:
     except UnicodeDecodeError:
         return None
 
+
+_APPROVED_SUBMISSION_ARCHIVES = {
+    "plugin-candidates/foundry-0.3.1-openai-submission.zip":
+        "39248edd356484e9a74a5b9a311b4bceeb3dbc53cdf485989dfbf70250767081",
+}
+
+
+def _approved_archive_findings(relative: str, data: bytes) -> list[str] | None:
+    """Inspect one explicitly admitted immutable archive; never exempt unknown bytes."""
+    expected = _APPROVED_SUBMISSION_ARCHIVES.get(relative)
+    if expected is None or hashlib.sha256(data).hexdigest() != expected:
+        return None
+    findings = []
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            entries = archive.infolist()
+            if len(entries) != 30 or sum(e.file_size for e in entries) > 8 * 1024 * 1024:
+                return [f"approved archive exceeds admitted bounds: {relative}"]
+            seen = set()
+            for entry in entries:
+                name = entry.filename
+                if name in seen or name.startswith("/") or "\\" in name or ".." in name.split("/"):
+                    return [f"invalid archive member path: {relative}"]
+                seen.add(name)
+                if any(pattern.search(name) for pattern in _FORBIDDEN_PATH):
+                    findings.append(f"private/generated archive member: {relative}/{name}")
+                payload = archive.read(entry)
+                if name == "assets/listing-icon.png" and payload.startswith(b"\x89PNG\r\n\x1a\n"):
+                    continue
+                member_text = _decode_text(payload)
+                if member_text is None:
+                    findings.append(f"uninspectable archive member: {relative}/{name}")
+                else:
+                    findings.extend(_content_findings(f"{relative}/{name}", member_text, "approved archive"))
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile):
+        return [f"approved archive inspection failed: {relative}"]
+    return findings
 
 def _read_text(path: Path) -> str | None:
     try:
@@ -275,8 +323,12 @@ def _is_ignored_local_cache_path(root: Path, relative: str) -> bool:
 
 def _nested_git_metadata(root: Path) -> list[str]:
     nested_git: list[str] = []
-    for current, directories, _files in os.walk(root):
+    def on_error(_error: OSError) -> None:
+        raise BoundaryScanError("cannot inspect nested Git metadata")
+    for current, directories, files in os.walk(root, onerror=on_error):
         current_path = Path(current)
+        if ".git" in files and current_path != root:
+            nested_git.append((current_path / ".git").relative_to(root).as_posix())
         for directory in list(directories):
             path = current_path / directory
             relative = path.relative_to(root).as_posix()
@@ -288,6 +340,15 @@ def _nested_git_metadata(root: Path) -> list[str]:
                     nested_git.append(relative)
                 directories.remove(directory)
     return sorted(nested_git)
+
+
+def _gitlinks(root: Path) -> list[str]:
+    result = subprocess.run(
+        ["git", "-c", "safe.directory=*", "-C", str(root), "ls-files", "--stage", "-z"],
+        check=True, capture_output=True,
+    )
+    return [entry.partition("\t")[2] for entry in result.stdout.decode("utf-8").split("\0")
+            if entry.startswith("160000 ") and "\t" in entry]
 
 
 def _content_findings(relative: str, text: str, source: str = "") -> list[str]:
@@ -320,21 +381,34 @@ def check_boundary(root: Path = ROOT, *, include_history: bool = False) -> list[
             if index_text is not None:
                 findings.extend(_content_findings(relative, index_text, "staged index"))
 
-    findings.extend(f"nested Git metadata: {path}" for path in _nested_git_metadata(root))
+    try:
+        findings.extend(f"nested Git metadata: {path}" for path in _nested_git_metadata(root))
+        findings.extend(f"nested Git link: {path}" for path in _gitlinks(root))
+    except (BoundaryScanError, OSError, subprocess.SubprocessError) as exc:
+        findings.append(f"nested Git scan incomplete: {exc}")
 
     if include_history:
-        for relative in sorted(set(_git_history_paths(root))):
-            if any(pattern.search(relative) for pattern in _FORBIDDEN_PATH):
-                findings.append(f"private/generated path is reachable in Git history: {relative}")
-        for object_id, relative, data in _git_history_blobs(root):
-            text = _decode_text(data)
-            if text is not None:
+        try:
+            for relative in sorted(set(_git_history_paths(root))):
+                if any(pattern.search(relative) for pattern in _FORBIDDEN_PATH):
+                    findings.append(f"private/generated path is reachable in Git history: {relative}")
+            for object_id, relative, data in _git_history_blobs(root):
+                text = _decode_text(data)
+                if text is None:
+                    archive_findings = _approved_archive_findings(relative, data)
+                    if archive_findings is None:
+                        findings.append(f"reachable Git blob cannot be inspected as text: {relative} ({object_id[:12]})")
+                    else:
+                        findings.extend(archive_findings)
+                    continue
                 location = f"{relative} (Git history blob {object_id[:12]})"
                 findings.extend(
                     f"{label} in {location}"
                     for pattern, label in _HISTORY_CONTENT
                     if pattern.search(text)
                 )
+        except (BoundaryScanError, OSError) as exc:
+            findings.append(f"history scan incomplete: {exc}")
 
     catalog_path = root / "configs" / "public" / "capabilities.json"
     try:

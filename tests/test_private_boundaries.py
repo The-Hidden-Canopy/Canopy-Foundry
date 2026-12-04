@@ -34,6 +34,45 @@ class _PrivateEvidenceAdapter:
 
 
 class PrivateBoundaryTests(unittest.TestCase):
+    def test_private_evidence_is_bound_to_run_and_rechecked_on_read(self):
+        evidence = {"evidence_id": "fixture", "evidence_sha256": "a" * 64}
+        descriptor = {"schema_version": "opaque-private-schema.v1", "request_sha256": "a" * 64}
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch("scripts.local_receipt.load_private_adapter", return_value=_PrivateEvidenceAdapter()):
+            store = LocalRunReceiptStore(Path(temporary) / "runs")
+            first = {"run_id": "nf-first12345678"}
+            second = {"run_id": "nf-second1234567"}
+            for manifest in (first, second):
+                store.claim(manifest["run_id"], manifest)
+            ref = store.prepare_private_evidence(first["run_id"], first, native_execution=evidence,
+                                                 native_descriptor=descriptor)
+            self.assertEqual(ref, store.prepare_private_evidence(first["run_id"], first,
+                native_execution=evidence, native_descriptor=descriptor))
+            other = store.prepare_private_evidence(second["run_id"], second, native_execution=evidence,
+                                                   native_descriptor=descriptor)
+            self.assertNotEqual(ref["evidence_ref"], other["evidence_ref"])
+            with self.assertRaises(LocalReceiptError):
+                store.complete(second["run_id"], second, status="succeeded", metrics_available=True, **ref)
+            path = store.private_evidence_root / f"{ref['evidence_ref']}.json"
+            original = json.loads(path.read_text())
+            changed = dict(original, native_execution={**evidence, "evidence_id": "altered"})
+            path.write_text(json.dumps(changed))
+            with self.assertRaises(LocalReceiptError):
+                store.complete(first["run_id"], first, status="succeeded", metrics_available=True, **ref)
+            with self.assertRaises(LocalReceiptError):
+                store.prepare_private_evidence(first["run_id"], first, native_execution=evidence,
+                                               native_descriptor=descriptor)
+            path.write_text(json.dumps(original))
+            result = store.complete(first["run_id"], first, status="succeeded", metrics_available=True, **ref)
+            self.assertEqual(result["evidence_sha256"], ref["evidence_sha256"])
+            legacy_ref = f"evidence-{ref['evidence_sha256'][:32]}"
+            legacy_path = store.private_evidence_root / f"{legacy_ref}.json"
+            legacy_path.write_text(json.dumps({**original, "evidence_ref": legacy_ref}))
+            legacy = {**ref, "evidence_ref": legacy_ref}
+            store.complete(first["run_id"], first, status="succeeded", metrics_available=True, **legacy)
+            with self.assertRaises(LocalReceiptError):
+                store.complete(second["run_id"], second, status="succeeded", metrics_available=True, **legacy)
+
     def test_private_worker_reference_is_not_a_product_license(self):
         reference = {"package_id": "opaque-runtime-01", "package_sha256": "a" * 64,
                      "tier": "private_advanced"}
