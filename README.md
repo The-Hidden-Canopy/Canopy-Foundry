@@ -1,5 +1,23 @@
 # Neural Foundry
 
+[English](#english-overview) · [简体中文](#简体中文) · [日本語](#日本語) · [Français](#français)
+
+### English overview
+
+Neural Foundry is a local runtime for model training and execution. It keeps data, models, checkpoints, and configuration under the operator’s control; the separate Hub can coordinate approved deployments.
+
+### 简体中文
+
+Neural Foundry 是用于模型训练和执行的本地运行时。数据、模型、检查点和配置由操作者掌控；独立的 Hub 可协调经批准的部署。
+
+### 日本語
+
+Neural Foundry は、モデルの学習と実行に使うローカルランタイムです。データ、モデル、チェックポイント、設定は運用者が管理し、別サービスの Hub は承認済みのデプロイを調整できます。
+
+### Français
+
+Neural Foundry est un environnement d’exécution local pour entraîner et exécuter des modèles. L’opérateur garde la maîtrise des données, des modèles, des points de reprise et de la configuration. Le Hub, distinct du moteur, peut coordonner les déploiements approuvés.
+
 Neural Foundry is built for users who want direct control over their data,
 models, checkpoints, configuration, and execution environment.
 
