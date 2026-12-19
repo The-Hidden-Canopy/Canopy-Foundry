@@ -35,9 +35,10 @@ second execution engine.
 
 ## Public Boundary and Runtime Hardening Update
 
-The last published public release is commit [`145c7b2`](https://github.com/The-Hidden-Canopy/Canopy-Foundry/commit/145c7b2fe169c19726d0d92074925b87f7f39eb8).
-The working tree may contain unreleased engineering work; release claims below
-refer to that published snapshot, not to an uncommitted checkout.
+A previously published public source snapshot is commit [`145c7b2`](https://github.com/The-Hidden-Canopy/Canopy-Foundry/commit/145c7b2fe169c19726d0d92074925b87f7f39eb8).
+The boundary checks below describe that snapshot, not an uncommitted checkout
+or evidence of a packaged application release. See the [download availability](https://thehiddencanopy.com/downloads.html#canopy-foundry)
+for the current public distribution state.
 
 This update strengthens the boundary between local training capability and the
 separate Hidden Canopy Hub coordination layer.
@@ -114,6 +115,11 @@ teaching surface, not a trainer or a receipt generator.
 
 ## Native shell quick start
 
+To try the source build, install Git and clone this repository:
+
+    git clone https://github.com/The-Hidden-Canopy/Canopy-Foundry.git
+    cd Canopy-Foundry
+
 For optional Windows local Run/status/cancel wiring, see the
 [local owner contract](docs/local-owner.md). Its build option is off by default
 pending containment and runtime acceptance; the existing native and governed
@@ -124,17 +130,26 @@ the operating system where the shell will run.
 
 ### Windows / Win32-GDI
 
-From PowerShell at the repository root:
+CMake uses a local `nlohmann_json` 3.11 package if found; otherwise it
+fetches the pinned 3.11.3 source into the build tree during configuration.
+For an offline build, provision that package locally before configuring.
+The shell demo is synthetic and does not run a training job.
 
-    cmake -S . -B build -DIDA_NATIVE_ENABLE_CUDA=OFF
+From PowerShell at the repository root, with CMake 3.28+ and a C++20
+compiler installed:
+
+    cmake -S . -B build -DIDA_NATIVE_ENABLE_CUDA=OFF -DCMAKE_BUILD_TYPE=Release
     cmake --build build --target foundry_shell --config Release
-    .\\bin\\foundry_shell.exe --check
-    .\\bin\\foundry_shell.exe --simulate
 
-The Windows shell uses Win32/GDI and does not require X11, a browser runtime,
-or a web server. To inspect a local contract instead of opening the theater:
+For a Visual Studio or Ninja Multi-Config generator, run:
 
-    .\\bin\\foundry_shell.exe --document path\\to\\request.json
+    .\bin\Release\foundry_shell.exe --check
+    .\bin\Release\foundry_shell.exe --simulate
+
+For a single-configuration generator such as Ninja, the executable is instead
+`.\bin\foundry_shell.exe`. The shell uses Win32/GDI and does not require X11,
+a browser runtime, or a web server. To inspect a local contract, pass
+`--document path\to\request.json` to the executable for your generator.
 
 ### Linux / X11
 

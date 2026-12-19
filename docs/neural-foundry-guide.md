@@ -98,9 +98,14 @@ Use the CUDA architecture matching the installed GPU and toolkit. The full
 binary is written to `bin/ida_native_train`; portable targets are
 `bin/ida_native_opencl_train` and `bin/ida_native_cpu_train`.
 
-The build does not download dependencies. Provide CMake 3.28+, a C++20
-compiler, and a local `nlohmann_json` 3.11.x installation. CUDA and OpenCL
-development files are required only for their respective targets.
+Provide CMake 3.28+ and a C++20 compiler. CMake uses a local
+`nlohmann_json` 3.11.x installation if found; otherwise configuration fetches
+the pinned 3.11.3 source into the build tree. Provision it locally before
+configuring for an offline build. CUDA and OpenCL development files are
+required only for their respective targets. On Windows, a multi-configuration
+generator places the CUDA trainer under `bin/Release/` for a Release build;
+single-configuration generators place it in `bin/`. The CPU and OpenCL smoke
+targets use `bin/` for both generator types.
 
 ## 2. Keep inputs outside Git
 
