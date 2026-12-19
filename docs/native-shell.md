@@ -31,11 +31,19 @@ Linux, but the build command depends on the platform.
 
 From PowerShell at the repository root:
 
-    cmake -S . -B build -DIDA_NATIVE_ENABLE_CUDA=OFF
+    cmake -S . -B build -DIDA_NATIVE_ENABLE_CUDA=OFF -DCMAKE_BUILD_TYPE=Release
     cmake --build build --target foundry_shell --config Release
-    .\\bin\\foundry_shell.exe --check
-    .\\bin\\foundry_shell.exe --document path\\to\\request.json
-    .\\bin\\foundry_shell.exe --simulate
+
+For Visual Studio or Ninja Multi-Config, run:
+
+    .\bin\Release\foundry_shell.exe --check
+    .\bin\Release\foundry_shell.exe --document path\to\request.json
+    .\bin\Release\foundry_shell.exe --simulate
+
+For a single-configuration generator such as Ninja, use
+`.\bin\foundry_shell.exe` instead. CMake uses a local `nlohmann_json` 3.11
+package if available; otherwise configuration fetches the pinned 3.11.3 source
+into the build tree. Provision it locally before configuring for an offline build.
 
 The Windows backend is implemented with Win32/GDI. It does not require X11,
 a browser runtime, or a web server.
